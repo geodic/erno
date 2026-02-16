@@ -42,12 +42,12 @@ impl RotationMap {
 
 fn axis_from_face(face_idx: usize) -> (Axis, i8) {
     match face_idx {
-        0 => (Axis::Y, 1),
-        1 => (Axis::X, -1),
-        2 => (Axis::Z, 1),
-        3 => (Axis::X, 1),
-        4 => (Axis::Z, -1),
-        5 => (Axis::Y, -1),
+        0 => (Axis::Y, 1),  // Up    (Y Max)
+        1 => (Axis::X, -1), // Left  (X Min)
+        2 => (Axis::Z, -1), // Front (Z Min)
+        3 => (Axis::X, 1),  // Right (X Max)
+        4 => (Axis::Z, 1),  // Back  (Z Max)
+        5 => (Axis::Y, -1), // Down  (Y Min)
         _ => panic!("Invalid face index"),
     }
 }
@@ -94,7 +94,6 @@ impl Move {
 
         let (layer_count, move_char, remaining) = if first_char.is_digit(10) {
             let num_str = first_char.to_string();
-            // Assuming single digit for now for simplicity, strict notation
             let actual_move_char = chars.next().ok_or("Invalid move format")?;
             (
                 num_str.parse::<usize>().unwrap(),
@@ -119,26 +118,16 @@ impl Move {
         };
 
         let (axis, start_layer, depth) = match move_char {
-            'R' => (
-                Axis::X,
-                0,
-                if is_wide {
+            'R' => {
+                let depth = if is_wide {
                     if layer_count > 1 { layer_count } else { 2 }
                 } else {
                     1
-                },
-            ),
+                };
+                (Axis::X, size - depth, depth)
+            }
             'L' => (
                 Axis::X,
-                size - 1,
-                if is_wide {
-                    if layer_count > 1 { layer_count } else { 2 }
-                } else {
-                    1
-                },
-            ),
-            'U' => (
-                Axis::Y,
                 0,
                 if is_wide {
                     if layer_count > 1 { layer_count } else { 2 }
@@ -146,9 +135,17 @@ impl Move {
                     1
                 },
             ),
+            'U' => {
+                let depth = if is_wide {
+                    if layer_count > 1 { layer_count } else { 2 }
+                } else {
+                    1
+                };
+                (Axis::Y, size - depth, depth)
+            }
             'D' => (
                 Axis::Y,
-                size - 1,
+                0,
                 if is_wide {
                     if layer_count > 1 { layer_count } else { 2 }
                 } else {
@@ -164,32 +161,25 @@ impl Move {
                     1
                 },
             ),
-            'B' => (
-                Axis::Z,
-                size - 1,
-                if is_wide {
+            'B' => {
+                let depth = if is_wide {
                     if layer_count > 1 { layer_count } else { 2 }
                 } else {
                     1
-                },
-            ),
-            // Slice moves M, E, S could be added here
-            'u' => (Axis::Y, 0, 2),
-            'r' => (Axis::X, 0, 2),
-            'l' => (Axis::X, size - 1, 2),
+                };
+                (Axis::Z, size - depth, depth)
+            }
+            'u' => (Axis::Y, size - 2, 2),
+            'r' => (Axis::X, size - 2, 2),
+            'l' => (Axis::X, 0, 2),
             'f' => (Axis::Z, 0, 2),
-            'b' => (Axis::Z, size - 1, 2),
-            'd' => (Axis::Y, size - 1, 2),
+            'b' => (Axis::Z, size - 2, 2),
+            'd' => (Axis::Y, 0, 2),
             _ => return Err(format!("Unknown move character: {}", move_char)),
         };
 
-        // Adjust for "inverse" axes (L, D, B are usually opposite to R, U, F)
-        // In our Axis definition:
-        // X: R is 0 (start). L is size-1.
-        // BUT, R turns X+. L turns X-.
-        // So L Clockwise = X CounterClockwise.
         let ref_direction = match move_char {
-            'L' | 'D' | 'B' | 'l' | 'd' | 'b' => match direction {
+            'R' | 'U' | 'B' | 'r' | 'u' | 'b' => match direction {
                 Direction::Clockwise => Direction::CounterClockwise,
                 Direction::CounterClockwise => Direction::Clockwise,
                 Direction::Double => Direction::Double,
@@ -231,13 +221,13 @@ impl Move {
                     Axis::X => axis_from_face(context.right),
                 };
 
-                let new_start = if target_sign > 0 {
+                let new_start_layer = if target_sign > 0 {
                     self.start_layer
                 } else {
                     self.size - (self.start_layer + self.depth)
                 };
 
-                let new_dir = if target_sign > 0 {
+                let new_direction = if target_sign > 0 {
                     self.direction
                 } else {
                     match self.direction {
@@ -249,9 +239,9 @@ impl Move {
 
                 Ok(Move {
                     axis: target_axis,
-                    start_layer: new_start,
+                    start_layer: new_start_layer,
                     depth: self.depth,
-                    direction: new_dir,
+                    direction: new_direction,
                     reference_frame: ReferenceFrame::Relative,
                     rotation_context: self.rotation_context.clone(),
                     size: self.size,
@@ -272,13 +262,13 @@ impl Move {
                     return Err("Could not map physical axis to normalized axis".to_string());
                 };
 
-                let new_start = if relative_sign > 0 {
+                let new_start_layer = if relative_sign > 0 {
                     self.start_layer
                 } else {
                     self.size - (self.start_layer + self.depth)
                 };
 
-                let new_dir = if relative_sign > 0 {
+                let new_direction = if relative_sign > 0 {
                     self.direction
                 } else {
                     match self.direction {
@@ -290,9 +280,9 @@ impl Move {
 
                 Ok(Move {
                     axis: norm_axis,
-                    start_layer: new_start,
+                    start_layer: new_start_layer,
                     depth: self.depth,
-                    direction: new_dir,
+                    direction: new_direction,
                     reference_frame: ReferenceFrame::Normalized,
                     rotation_context: self.rotation_context.clone(),
                     size: self.size,
@@ -304,17 +294,17 @@ impl Move {
 
     pub fn notation(&self, target_frame: ReferenceFrame) -> String {
         let target_move = match self.to_frame(target_frame) {
-            Ok(m) => m,
-            Err(_) => return "Invalid".to_string(), // Fallback
+            Ok(move_result) => move_result,
+            Err(_) => return "Invalid".to_string(),
         };
 
         let (base_char, is_inv_axis) = match (target_move.axis, target_move.start_layer) {
-            (Axis::Y, 0) => ('U', false),
-            (Axis::Y, l) if l == self.size - 1 => ('D', true),
-            (Axis::X, 0) => ('R', false),
-            (Axis::X, l) if l == self.size - 1 => ('L', true),
+            (Axis::Y, layer) if layer == self.size - 1 => ('U', true),
+            (Axis::Y, 0) => ('D', false),
+            (Axis::X, layer) if layer == self.size - 1 => ('R', true),
+            (Axis::X, 0) => ('L', false),
             (Axis::Z, 0) => ('F', false),
-            (Axis::Z, l) if l == self.size - 1 => ('B', true),
+            (Axis::Z, layer) if layer == self.size - 1 => ('B', true),
             _ => {
                 return format!(
                     "?{:?}L{}D{}",

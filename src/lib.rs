@@ -20,27 +20,26 @@ mod tests {
     #[test]
     fn test_u_move() {
         let mut cube = Cube::new(3);
-        // U move: Axis Y, Layer 0, Depth 1, CW
-        let m = Move::new(
+        let move_instance = Move::new(
             Axis::Y,
-            0,
+            2,
             1,
-            Direction::Clockwise,
+            Direction::CounterClockwise,
             ReferenceFrame::Relative,
             3,
         );
-        cube.apply_move(m).unwrap();
+        cube.apply_move(move_instance).unwrap();
 
-        let f = &cube.faces[2].stickers;
-        assert_eq!(f[0], Color::Red);
-        assert_eq!(f[1], Color::Red);
-        assert_eq!(f[2], Color::Red);
+        let face_stickers = &cube.faces[2].stickers;
+        assert_eq!(face_stickers[0], Color::Red);
+        assert_eq!(face_stickers[1], Color::Red);
+        assert_eq!(face_stickers[2], Color::Red);
     }
 
     #[test]
     fn test_notation_cycle() {
         let mut cube = Cube::new(3);
-        let m = Move::new(
+        let move_instance = Move::new(
             Axis::Y,
             0,
             1,
@@ -50,7 +49,7 @@ mod tests {
         );
 
         for _ in 0..4 {
-            cube.apply_move(m.clone()).unwrap();
+            cube.apply_move(move_instance.clone()).unwrap();
         }
 
         let solved = Cube::new(3);
@@ -61,7 +60,6 @@ mod tests {
     fn test_normalization_detection() {
         let cube = Cube::new(3);
         let map = cube.rotation_from_normalized();
-        // Solved cube: W(Up=0), G(Front=2), R(Right=3)
         assert_eq!(map.up, 0);
         assert_eq!(map.front, 2);
         assert_eq!(map.right, 3);
@@ -82,9 +80,9 @@ mod tests {
 
         let map = cube.rotation_from_normalized();
 
-        assert_eq!(map.up, 4); // White is on Back (Face 4)
-        assert_eq!(map.front, 0); // Green is on Up (Face 0)
-        assert_eq!(map.right, 3); // Red is on Right (Face 3)
+        assert_eq!(map.up, 2);
+        assert_eq!(map.front, 5);
+        assert_eq!(map.right, 3);
     }
 
     #[test]
@@ -100,8 +98,7 @@ mod tests {
         );
         cube.apply_move(x_rot).unwrap();
 
-        // Apply Normalized U
-        let norm_u = Move::new(
+        let normalized_move_u = Move::new(
             Axis::Y,
             0,
             1,
@@ -109,138 +106,122 @@ mod tests {
             ReferenceFrame::Normalized,
             3,
         );
-        cube.apply_move(norm_u).unwrap();
+        cube.apply_move(normalized_move_u).unwrap();
 
-        // Check Up face (0) stickers.
-        let _up_face = &cube.faces[0].stickers;
-        // White center is at B(4).
-        assert_eq!(cube.faces[4].stickers[4], Color::White);
+        assert_eq!(cube.faces[2].stickers[4], Color::White);
     }
 
     #[test]
     fn test_notation_simple() {
-        // Size 3
-        let m = Move::from_notation("R", ReferenceFrame::Relative, 3).unwrap();
-        // Internal representation is Geometric now
-        assert_eq!(m.axis, Axis::X);
-        assert_eq!(m.start_layer, 0);
-        assert_eq!(m.depth, 1);
-        assert_eq!(m.direction, Direction::Clockwise);
+        let move_instance = Move::from_notation("R", ReferenceFrame::Relative, 3).unwrap();
+        assert_eq!(move_instance.axis, Axis::X);
+        assert_eq!(move_instance.start_layer, 2);
+        assert_eq!(move_instance.depth, 1);
+        assert_eq!(move_instance.direction, Direction::CounterClockwise);
 
         let cube = Cube::new(3);
-        let m = m.with_context(&cube);
-        let m_geo = m.to_frame(ReferenceFrame::Relative).unwrap();
+        let move_instance = move_instance.with_context(&cube);
+        let move_geo = move_instance.to_frame(ReferenceFrame::Relative).unwrap();
 
-        assert_eq!(m_geo.axis, Axis::X);
-        assert_eq!(m_geo.start_layer, 0);
-        assert_eq!(m_geo.depth, 1);
-        assert_eq!(m_geo.direction, Direction::Clockwise);
+        assert_eq!(move_geo.axis, Axis::X);
+        assert_eq!(move_geo.start_layer, 2);
+        assert_eq!(move_geo.depth, 1);
+        assert_eq!(move_geo.direction, Direction::CounterClockwise);
 
-        let m = Move::from_notation("U'", ReferenceFrame::Relative, 3).unwrap();
-        let m = m
+        let move_instance = Move::from_notation("U'", ReferenceFrame::Relative, 3).unwrap();
+        let move_instance = move_instance
             .with_context(&cube)
             .to_frame(ReferenceFrame::Relative)
             .unwrap();
 
-        assert_eq!(m.axis, Axis::Y);
-        assert_eq!(m.direction, Direction::CounterClockwise);
+        assert_eq!(move_instance.axis, Axis::Y);
+        assert_eq!(move_instance.direction, Direction::Clockwise);
 
-        let m = Move::from_notation("F2", ReferenceFrame::Relative, 3).unwrap();
-        let m = m
+        let move_instance = Move::from_notation("F2", ReferenceFrame::Relative, 3).unwrap();
+        let move_instance = move_instance
             .with_context(&cube)
             .to_frame(ReferenceFrame::Relative)
             .unwrap();
 
-        assert_eq!(m.axis, Axis::Z);
-        assert_eq!(m.direction, Direction::Double);
+        assert_eq!(move_instance.axis, Axis::Z);
+        assert_eq!(move_instance.direction, Direction::Double);
     }
 
     #[test]
     fn test_notation_inverted_axis() {
         let cube = Cube::new(3);
 
-        // L (follows -X). L means -X Clockwise -> X CounterClockwise.
-        let m = Move::from_notation("L", ReferenceFrame::Relative, 3).unwrap();
-        let m = m
+        let move_instance = Move::from_notation("L", ReferenceFrame::Relative, 3).unwrap();
+        let move_instance = move_instance
             .with_context(&cube)
             .to_frame(ReferenceFrame::Relative)
             .unwrap();
 
-        assert_eq!(m.axis, Axis::X);
-        assert_eq!(m.start_layer, 2); // Size 3, idx 2
-        assert_eq!(m.direction, Direction::CounterClockwise);
+        assert_eq!(move_instance.axis, Axis::X);
+        assert_eq!(move_instance.start_layer, 0);
+        assert_eq!(move_instance.direction, Direction::Clockwise);
 
-        // D (follows -Y). D means -Y Clockwise -> Y CounterClockwise.
-        let m = Move::from_notation("D", ReferenceFrame::Relative, 3).unwrap();
-        let m = m
+        let move_instance = Move::from_notation("D", ReferenceFrame::Relative, 3).unwrap();
+        let move_instance = move_instance
             .with_context(&cube)
             .to_frame(ReferenceFrame::Relative)
             .unwrap();
 
-        assert_eq!(m.axis, Axis::Y);
-        assert_eq!(m.start_layer, 2);
-        assert_eq!(m.direction, Direction::CounterClockwise);
+        assert_eq!(move_instance.axis, Axis::Y);
+        assert_eq!(move_instance.start_layer, 0);
+        assert_eq!(move_instance.direction, Direction::Clockwise);
     }
 
     #[test]
     fn test_notation_wide() {
         let cube = Cube::new(3);
-        // Rw (2 layers)
-        let m = Move::from_notation("Rw", ReferenceFrame::Relative, 3).unwrap();
-        let m = m
+        let move_instance = Move::from_notation("Rw", ReferenceFrame::Relative, 3).unwrap();
+        let move_instance = move_instance
             .with_context(&cube)
             .to_frame(ReferenceFrame::Relative)
             .unwrap();
 
-        assert_eq!(m.axis, Axis::X);
-        assert_eq!(m.depth, 2);
+        assert_eq!(move_instance.axis, Axis::X);
+        assert_eq!(move_instance.depth, 2);
 
-        // u (2 layers)
-        let m = Move::from_notation("u", ReferenceFrame::Relative, 3).unwrap();
-        let m = m
-            .with_context(&cube)
-            .to_frame(ReferenceFrame::Relative)
-            .unwrap();
+        let move_instance = Move::from_notation("u", ReferenceFrame::Relative, 3).unwrap();
+        assert_eq!(move_instance.axis, Axis::Y);
+        assert_eq!(move_instance.depth, 2);
 
-        assert_eq!(m.axis, Axis::Y);
-        assert_eq!(m.depth, 2);
-
-        // 3Rw (3 layers) matches size 4
         let cube4 = Cube::new(4);
-        let m = Move::from_notation("3Rw", ReferenceFrame::Relative, 4).unwrap();
-        let m = m
+        let move_instance = Move::from_notation("3Rw", ReferenceFrame::Relative, 4).unwrap();
+        let move_instance = move_instance
             .with_context(&cube4)
             .to_frame(ReferenceFrame::Relative)
             .unwrap();
 
-        assert_eq!(m.axis, Axis::X);
-        assert_eq!(m.depth, 3);
+        assert_eq!(move_instance.axis, Axis::X);
+        assert_eq!(move_instance.depth, 3);
     }
 
     #[test]
     fn test_notation_generation() {
         let cube = Cube::new(3);
-        let m = Move::from_notation("R", ReferenceFrame::Relative, 3)
+        let move_instance = Move::from_notation("R", ReferenceFrame::Relative, 3)
             .unwrap()
             .with_context(&cube);
-        assert_eq!(m.notation(ReferenceFrame::Relative), "R");
+        assert_eq!(move_instance.notation(ReferenceFrame::Relative), "R");
 
-        let m = Move::from_notation("U'", ReferenceFrame::Relative, 3)
+        let move_instance = Move::from_notation("U'", ReferenceFrame::Relative, 3)
             .unwrap()
             .with_context(&cube);
-        assert_eq!(m.notation(ReferenceFrame::Relative), "U'");
+        assert_eq!(move_instance.notation(ReferenceFrame::Relative), "U'");
 
-        let m = Move::from_notation("D", ReferenceFrame::Relative, 3)
+        let move_instance = Move::from_notation("D", ReferenceFrame::Relative, 3)
             .unwrap()
             .with_context(&cube);
-        assert_eq!(m.notation(ReferenceFrame::Relative), "D");
+        assert_eq!(move_instance.notation(ReferenceFrame::Relative), "D");
     }
 
     #[test]
     fn test_normalized_state() {
         let mut cube = Cube::new(3);
 
-        // Rotate x2 (Up moves to Down, Front moves to Back)
         cube.apply_move(Move::new(
             Axis::X,
             0,
@@ -248,16 +229,15 @@ mod tests {
             Direction::Double,
             ReferenceFrame::Relative,
             3,
-        ));
+        ))
+        .unwrap();
 
-        let norm_state = cube.state(true);
-        let phys_state = cube.state(false);
+        let norm_state = cube.normalized().state();
+        let phys_state = cube.state();
 
-        // Physical Up center should be Yellow
         let phys_up_center = phys_state[0][4];
         assert_eq!(phys_up_center, Color::Yellow);
 
-        // Normalized Up center should be White
         let norm_up_center = norm_state[0][4];
         assert_eq!(norm_up_center, Color::White);
     }
@@ -267,44 +247,201 @@ mod tests {
         let cube = Cube::new(3);
         let mut cube_x2 = cube.clone();
 
-        // Rotate x2 (Up moves to Down)
-        cube_x2.apply_move(Move::new(
-            Axis::X,
-            0,
-            3,
-            Direction::Double,
-            ReferenceFrame::Relative,
-            3,
-        ));
+        cube_x2
+            .apply_move(Move::new(
+                Axis::X,
+                0,
+                3,
+                Direction::Double,
+                ReferenceFrame::Relative,
+                3,
+            ))
+            .unwrap();
 
-        // Create a Relative Move: Rotate Physical Up (Y+) Clockwise
         let rel_move = Move::new(
             Axis::Y,
             0,
             1,
-            Direction::Clockwise,
+            Direction::CounterClockwise,
             ReferenceFrame::Relative,
             3,
         );
 
-        // Convert to Normalized in x2 context
         let norm_move = rel_move
             .with_context(&cube_x2)
             .to_frame(ReferenceFrame::Normalized)
             .expect("Conversion failed");
 
-        // In x2: Physical Up (Y+) is Normalized Down (Y-)
-        // So Axis should be Y.
         assert_eq!(norm_move.axis, Axis::Y);
 
-        // Normalized Down Clockwise (looking from bottom) is equivalent to Physical Up Counter-Clockwise (looking from top).
-        // Since we started with Physical Up Clockwise, the Normalized move must be Counter-Clockwise to describe the same physical action from the normalized perspective?
-        // Wait, let's re-verify logic.
-        // Action: Twist Physical Top Face Clockwise.
-        // Normalized View: This is the "Bottom" face.
-        // If I hold the cube upside down (Normalized view), and I twist the "Bottom" face (Physical Top) Clockwise (from physical top perspective)...
-        // From the bottom perspective, that twist is Counter-Clockwise.
-        // So yes, Direction::CounterClockwise is correct.
-        assert_eq!(norm_move.direction, Direction::CounterClockwise);
+        assert_eq!(norm_move.direction, Direction::Clockwise);
+    }
+
+    #[test]
+    fn test_geometric_demo_sequence() {
+        let mut cube = Cube::new(3);
+
+        let moves_str = ["R", "U", "F", "L", "D", "B", "L'", "U2"];
+
+        for move_string in moves_str {
+            let move_instance =
+                Move::from_notation(move_string, ReferenceFrame::Relative, 3).unwrap();
+            cube.apply_move(move_instance).unwrap();
+        }
+
+        let state = cube.state();
+        let norm_state = cube.normalized().state();
+
+        println!("Test Cube State (Physical):\n{}", cube);
+
+        println!("Test Cube State (Physical):\n{}", cube);
+
+        println!("Norm State Raw:");
+        for face_idx in 0..6 {
+            println!("Face {}: {:?}", face_idx, norm_state[face_idx]);
+        }
+
+        let expected_physical = vec![
+            vec![
+                Color::Yellow,
+                Color::Orange,
+                Color::Blue,
+                Color::White,
+                Color::White,
+                Color::White,
+                Color::Red,
+                Color::Red,
+                Color::White,
+            ], // Up (Face 0)
+            vec![
+                Color::Green,
+                Color::Blue,
+                Color::White,
+                Color::Orange,
+                Color::Orange,
+                Color::Blue,
+                Color::White,
+                Color::White,
+                Color::Blue,
+            ], // Left (Face 1)
+            vec![
+                Color::Green,
+                Color::White,
+                Color::Orange,
+                Color::Yellow,
+                Color::Green,
+                Color::Red,
+                Color::Orange,
+                Color::Yellow,
+                Color::Yellow,
+            ], // Front (Face 2)
+            vec![
+                Color::Green,
+                Color::Green,
+                Color::Red,
+                Color::Green,
+                Color::Red,
+                Color::Blue,
+                Color::Orange,
+                Color::Yellow,
+                Color::Blue,
+            ], // Right (Face 3)
+            vec![
+                Color::Yellow,
+                Color::Green,
+                Color::Red,
+                Color::Red,
+                Color::Blue,
+                Color::Blue,
+                Color::Red,
+                Color::Yellow,
+                Color::Blue,
+            ], // Back (Face 4)
+            vec![
+                Color::Yellow,
+                Color::Green,
+                Color::Green,
+                Color::Orange,
+                Color::Yellow,
+                Color::Red,
+                Color::Orange,
+                Color::Orange,
+                Color::White,
+            ], // Down (Face 5)
+        ];
+
+        assert_eq!(state, expected_physical, "Physical state mismatch");
+
+        // Expected Normalized State
+        let expected_normalized = vec![
+            vec![
+                Color::White,
+                Color::Orange,
+                Color::Green,
+                Color::White,
+                Color::Orange,
+                Color::Blue,
+                Color::Blue,
+                Color::Blue,
+                Color::White,
+            ], // Up (Face 0)
+            vec![
+                Color::Orange,
+                Color::Orange,
+                Color::Yellow,
+                Color::Orange,
+                Color::Yellow,
+                Color::Green,
+                Color::White,
+                Color::Red,
+                Color::Green,
+            ], // Left (Face 1)
+            vec![
+                Color::Orange,
+                Color::Yellow,
+                Color::Green,
+                Color::Yellow,
+                Color::Green,
+                Color::White,
+                Color::Yellow,
+                Color::Red,
+                Color::Orange,
+            ], // Front (Face 2)
+            vec![
+                Color::Red,
+                Color::White,
+                Color::Yellow,
+                Color::Red,
+                Color::White,
+                Color::Orange,
+                Color::White,
+                Color::White,
+                Color::Blue,
+            ], // Right (Face 3)
+            vec![
+                Color::Red,
+                Color::Blue,
+                Color::Blue,
+                Color::Green,
+                Color::Blue,
+                Color::Yellow,
+                Color::Yellow,
+                Color::Red,
+                Color::Red,
+            ], // Back (Face 4)
+            vec![
+                Color::Orange,
+                Color::Green,
+                Color::Green,
+                Color::Yellow,
+                Color::Red,
+                Color::Green,
+                Color::Blue,
+                Color::Blue,
+                Color::Red,
+            ], // Down (Face 5)
+        ];
+
+        assert_eq!(norm_state, expected_normalized, "Normalized state mismatch");
     }
 }

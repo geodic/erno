@@ -25,15 +25,17 @@ impl Cube {
         }
     }
 
-    pub fn state(&self, normalized: bool) -> Vec<Vec<Color>> {
-        if !normalized {
-            return self.faces.iter().map(|f| f.stickers.clone()).collect();
-        }
+    pub fn state(&self) -> Vec<Vec<Color>> {
+        self.faces
+            .iter()
+            .map(|face| face.stickers.clone())
+            .collect()
+    }
 
+    pub fn normalized(&self) -> Self {
         let map = self.rotation_from_normalized();
         let mut temp_cube = self.clone();
 
-        // 1. Fix Up face
         match map.up {
             0 => {}
             5 => {
@@ -54,24 +56,22 @@ impl Cube {
             _ => {}
         }
 
-        // 2. Fix Front face
-        // After fixing Up, Front can only be at 2, 3, 4, 1 (F, R, B, L)
         let map = temp_cube.rotation_from_normalized();
         match map.front {
             2 => {}
             3 => {
-                temp_cube.perform_rotation(Axis::Y, 0, self.size, Direction::Clockwise);
+                temp_cube.perform_rotation(Axis::Y, 0, self.size, Direction::CounterClockwise);
             }
             4 => {
                 temp_cube.perform_rotation(Axis::Y, 0, self.size, Direction::Double);
             }
             1 => {
-                temp_cube.perform_rotation(Axis::Y, 0, self.size, Direction::CounterClockwise);
+                temp_cube.perform_rotation(Axis::Y, 0, self.size, Direction::Clockwise);
             }
             _ => {}
         }
 
-        temp_cube.faces.iter().map(|f| f.stickers.clone()).collect()
+        temp_cube
     }
 
     pub fn apply_move(&mut self, move_struct: Move) -> Result<(), String> {
@@ -96,8 +96,6 @@ impl Cube {
     }
 
     pub fn rotation_from_normalized(&self) -> RotationMap {
-        // Define all 8 corners and their sticker indices on respective faces
-        // (FaceIndex, Row, Col)
         let corners = [
             // U-F-R
             vec![
@@ -140,7 +138,7 @@ impl Cube {
         for sticker_refs in corners.iter() {
             let colors: Vec<Color> = sticker_refs
                 .iter()
-                .map(|&(f, r, c)| self.faces[f].stickers[r * self.size + c])
+                .map(|&(face_idx, row, col)| self.faces[face_idx].stickers[row * self.size + col])
                 .collect();
 
             if colors.contains(&Color::White)
@@ -164,11 +162,17 @@ impl Cube {
         panic!("Invalid cube state: Could not find W-G-R corner for orientation");
     }
 
-    fn perform_rotation(&mut self, axis: Axis, start_layer: usize, depth: usize, dir: Direction) {
-        let rotations = match dir {
-            Direction::Clockwise => 1,
+    fn perform_rotation(
+        &mut self,
+        axis: Axis,
+        start_layer: usize,
+        depth: usize,
+        direction: Direction,
+    ) {
+        let rotations = match direction {
+            Direction::Clockwise => 3,
             Direction::Double => 2,
-            Direction::CounterClockwise => 3,
+            Direction::CounterClockwise => 1,
         };
 
         for _ in 0..rotations {
@@ -181,15 +185,15 @@ impl Cube {
     fn rotate_once(&mut self, axis: Axis, layer: usize) {
         if layer == 0 {
             match axis {
-                Axis::Y => self.rotate_face_cw(0),
-                Axis::Z => self.rotate_face_cw(2),
-                Axis::X => self.rotate_face_cw(3),
+                Axis::X => self.rotate_face_ccw(1),
+                Axis::Y => self.rotate_face_ccw(5),
+                Axis::Z => self.rotate_face_ccw(2),
             }
         } else if layer == self.size - 1 {
             match axis {
-                Axis::Y => self.rotate_face_ccw(5),
-                Axis::Z => self.rotate_face_ccw(4),
-                Axis::X => self.rotate_face_ccw(1),
+                Axis::X => self.rotate_face_cw(3),
+                Axis::Y => self.rotate_face_cw(0),
+                Axis::Z => self.rotate_face_cw(4),
             }
         }
 
@@ -215,70 +219,130 @@ impl Cube {
     }
 
     fn get_ring_indices(&self, axis: Axis, layer: usize) -> ([usize; 4], Vec<Vec<usize>>) {
-        let row_indices = |r: usize| (r * self.size..(r + 1) * self.size).collect::<Vec<_>>();
-        let col_indices = |c: usize| {
+        let row_indices = |row: usize| (row * self.size..(row + 1) * self.size).collect::<Vec<_>>();
+        let col_indices = |col: usize| {
             (0..self.size)
-                .map(|i| i * self.size + c)
+                .map(|i| i * self.size + col)
                 .collect::<Vec<_>>()
         };
-        let rev = |mut v: Vec<usize>| {
-            v.reverse();
-            v
+        let reverse = |mut vec: Vec<usize>| {
+            vec.reverse();
+            vec
         };
 
         match axis {
+            Axis::X => {
+                let u_idx = col_indices(layer);
+                let b_idx = reverse(col_indices(self.size - 1 - layer));
+                let d_idx = col_indices(layer);
+                let f_idx = col_indices(layer);
+
+                ([0, 4, 5, 2], vec![u_idx, b_idx, d_idx, f_idx])
+            }
             Axis::Y => {
+                let idx = row_indices(self.size - 1 - layer);
                 let faces = [2, 1, 4, 3];
-                let idx = row_indices(layer);
                 (
                     faces,
                     vec![idx.clone(), idx.clone(), idx.clone(), idx.clone()],
                 )
             }
-            Axis::X => {
-                let f_idx = col_indices(self.size - 1 - layer);
-                let u_idx = col_indices(self.size - 1 - layer);
-                let b_idx = rev(col_indices(layer));
-                let d_idx = col_indices(self.size - 1 - layer);
+            Axis::Z => {
+                let u_idx = reverse(row_indices(self.size - 1 - layer));
+                let l_idx = col_indices(self.size - 1 - layer);
+                let d_idx = row_indices(layer);
+                let r_idx = reverse(col_indices(layer));
 
-                ([2, 0, 4, 5], vec![f_idx, u_idx, b_idx, d_idx])
+                ([0, 1, 5, 3], vec![u_idx, l_idx, d_idx, r_idx])
             }
-            Axis::Z => (
-                [0, 3, 5, 1],
-                vec![
-                    row_indices(self.size - 1 - layer),
-                    col_indices(layer),
-                    rev(row_indices(layer)),
-                    rev(col_indices(self.size - 1 - layer)),
-                ],
-            ),
         }
     }
 
     fn cycle_stickers(&mut self, faces: &[usize; 4], indices: &[Vec<usize>]) {
-        let n = indices[0].len();
-        let s0: Vec<Color> = indices[0]
+        let count = indices[0].len();
+        let stickers_0: Vec<Color> = indices[0]
             .iter()
             .map(|&i| self.faces[faces[0]].stickers[i])
             .collect();
-        let s1: Vec<Color> = indices[1]
+        let stickers_1: Vec<Color> = indices[1]
             .iter()
             .map(|&i| self.faces[faces[1]].stickers[i])
             .collect();
-        let s2: Vec<Color> = indices[2]
+        let stickers_2: Vec<Color> = indices[2]
             .iter()
             .map(|&i| self.faces[faces[2]].stickers[i])
             .collect();
-        let s3: Vec<Color> = indices[3]
+        let stickers_3: Vec<Color> = indices[3]
             .iter()
             .map(|&i| self.faces[faces[3]].stickers[i])
             .collect();
 
-        for i in 0..n {
-            self.faces[faces[1]].stickers[indices[1][i]] = s0[i];
-            self.faces[faces[2]].stickers[indices[2][i]] = s1[i];
-            self.faces[faces[3]].stickers[indices[3][i]] = s2[i];
-            self.faces[faces[0]].stickers[indices[0][i]] = s3[i];
+        for i in 0..count {
+            self.faces[faces[1]].stickers[indices[1][i]] = stickers_0[i];
+            self.faces[faces[2]].stickers[indices[2][i]] = stickers_1[i];
+            self.faces[faces[3]].stickers[indices[3][i]] = stickers_2[i];
+            self.faces[faces[0]].stickers[indices[0][i]] = stickers_3[i];
         }
+    }
+}
+
+impl std::fmt::Display for Cube {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let size = self.size;
+        let faces = &self.faces;
+
+        let get_sticker = |face_idx: usize, row: usize, col: usize| -> &Color {
+            &faces[face_idx].stickers[row * size + col]
+        };
+
+        // Top Face (0: Up/Top)
+        for row in 0..size {
+            write!(formatter, "{:width$}", "", width = (size * 2 + 1))?;
+
+            for col in 0..size {
+                write!(formatter, "{} ", get_sticker(0, row, col))?;
+            }
+            writeln!(formatter)?;
+        }
+        writeln!(formatter)?;
+
+        // Middle Faces (1: Left, 2: Front, 3: Right, 4: Back)
+        for row in 0..size {
+            // Left (1)
+            for col in 0..size {
+                write!(formatter, "{} ", get_sticker(1, row, col))?;
+            }
+            write!(formatter, " ")?;
+
+            // Front (2)
+            for col in 0..size {
+                write!(formatter, "{} ", get_sticker(2, row, col))?;
+            }
+            write!(formatter, " ")?;
+
+            // Right (3)
+            for col in 0..size {
+                write!(formatter, "{} ", get_sticker(3, row, col))?;
+            }
+            write!(formatter, " ")?;
+
+            // Back (4)
+            for col in 0..size {
+                write!(formatter, "{} ", get_sticker(4, row, col))?;
+            }
+            writeln!(formatter)?;
+        }
+        writeln!(formatter)?;
+
+        // Bottom Face (5: Down/Bottom)
+        for row in 0..size {
+            write!(formatter, "{:width$}", "", width = (size * 2 + 1))?;
+            for col in 0..size {
+                write!(formatter, "{} ", get_sticker(5, row, col))?;
+            }
+            writeln!(formatter)?;
+        }
+
+        Ok(())
     }
 }
